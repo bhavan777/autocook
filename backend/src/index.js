@@ -2,6 +2,9 @@ const express = require('express');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Import error handling utilities
+const { globalErrorHandler, notFoundHandler } = require('./utils/errorHandler');
+
 // Middleware to parse JSON bodies
 app.use(express.json());
 
@@ -61,23 +64,11 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// 404 handler
-app.use((req, res) => {
-  res.status(404).json({
-    success: false,
-    error: 'Endpoint not found'
-  });
-});
+// 404 handler for unknown endpoints
+app.use(notFoundHandler);
 
-// Error handler
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({
-    success: false,
-    error: 'Internal server error',
-    message: err.message
-  });
-});
+// Global error handler
+app.use(globalErrorHandler);
 
 // Start server
 app.listen(PORT, () => {
@@ -86,3 +77,4 @@ app.listen(PORT, () => {
 });
 
 module.exports = app;
+

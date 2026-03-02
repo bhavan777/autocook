@@ -3,324 +3,153 @@ const router = express.Router();
 const recipeStore = require('../data/recipes');
 const vendingMachineStore = require('../data/vendingMachines');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { createError } = require('../utils/AppError');
+const { asyncHandler } = require('../utils/errorHandler');
+const { validateRecipeCreate, validateRecipeToggle, validateVendingMachineCreate } = require('../utils/validation');
+const { listResponse, successResponse, createdResponse, messageResponse } = require('../utils/response');
+const { USER_ROLES } = require('../config/constants');
+const { USER_MESSAGES } = require('../config/messages');
 
 // All admin routes require authentication and admin role
 router.use(authenticate);
-router.use(requireRole('admin'));
+router.use(requireRole(USER_ROLES.ADMIN));
 
 // GET /api/admin/recipes - List all available recipes
-router.get('/recipes', (req, res) => {
-  try {
-    const recipes = recipeStore.getAllRecipes();
-    res.json({
-      success: true,
-      count: recipes.length,
-      data: recipes
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch recipes',
-      message: error.message
-    });
-  }
-});
+router.get('/recipes', asyncHandler(async (req, res) => {
+  const recipes = recipeStore.getAllRecipes();
+  listResponse(res, recipes);
+}));
 
 // GET /api/admin/recipes/:id - Get a single recipe by ID
-router.get('/recipes/:id', (req, res) => {
-  try {
-    const recipe = recipeStore.getRecipeById(req.params.id);
-    if (!recipe) {
-      return res.status(404).json({
-        success: false,
-        error: 'Recipe not found'
-      });
-    }
-    res.json({
-      success: true,
-      data: recipe
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch recipe',
-      message: error.message
-    });
+router.get('/recipes/:id', asyncHandler(async (req, res) => {
+  const recipe = recipeStore.getRecipeById(req.params.id);
+  if (!recipe) {
+    throw createError.notFound('Recipe');
   }
-});
+  successResponse(res, recipe);
+}));
 
 // POST /api/admin/recipes - Add a new recipe
-router.post('/recipes', (req, res) => {
-  try {
-    const { name, description, ingredients, steps, enabled } = req.body;
-    
-    if (!name) {
-      return res.status(400).json({
-        success: false,
-        error: 'Recipe name is required'
-      });
-    }
+router.post('/recipes', asyncHandler(async (req, res) => {
+  const { name, description, ingredients, steps, enabled } = req.body;
+  
+  validateRecipeCreate(name, ingredients, steps);
 
-    if (!ingredients || !Array.isArray(ingredients) || ingredients.length === 0) {
-      return res.status(400).json({
-        success: false,
-        error: 'At least one ingredient is required'
-      });
-    }
+  const newRecipe = recipeStore.createRecipe({
+    name,
+    description,
+    ingredients,
+    steps,
+    enabled
+  });
 
-    if (!steps || !Array.isArray(steps) || steps.length === 0) {
-      return res.status(400).json({
-        success: false,
-        error: 'At least one step is required'
-      });
-    }
-
-    const newRecipe = recipeStore.addRecipe({
-      name,
-      description,
-      ingredients,
-      steps,
-      enabled
-    });
-
-    res.status(201).json({
-      success: true,
-      message: 'Recipe created successfully',
-      data: newRecipe
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to create recipe',
-      message: error.message
-    });
-  }
-});
+  createdResponse(res, newRecipe, USER_MESSAGES.RECIPE_CREATED);
+}));
 
 // PUT /api/admin/recipes/:id - Update an existing recipe
-router.put('/recipes/:id', (req, res) => {
-  try {
-    const { name, description, ingredients, steps, enabled } = req.body;
-    const updates = {};
-    
-    if (name) updates.name = name;
-    if (description !== undefined) updates.description = description;
-    if (ingredients) updates.ingredients = ingredients;
-    if (steps) updates.steps = steps;
-    if (enabled !== undefined) updates.enabled = enabled;
+router.put('/recipes/:id', asyncHandler(async (req, res) => {
+  const { name, description, ingredients, steps, enabled } = req.body;
+  const updates = {};
+  
+  if (name) updates.name = name;
+  if (description !== undefined) updates.description = description;
+  if (ingredients) updates.ingredients = ingredients;
+  if (steps) updates.steps = steps;
+  if (enabled !== undefined) updates.enabled = enabled;
 
-    const updatedRecipe = recipeStore.updateRecipe(req.params.id, updates);
-    
-    if (!updatedRecipe) {
-      return res.status(404).json({
-        success: false,
-        error: 'Recipe not found'
-      });
-    }
-
-    res.json({
-      success: true,
-      message: 'Recipe updated successfully',
-      data: updatedRecipe
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to update recipe',
-      message: error.message
-    });
+  const updatedRecipe = recipeStore.updateRecipe(req.params.id, updates);
+  
+  if (!updatedRecipe) {
+    throw createError.notFound('Recipe');
   }
-});
+
+  successResponse(res, updatedRecipe, { message: USER_MESSAGES.RECIPE_UPDATED });
+}));
 
 // PATCH /api/admin/recipes/:id/toggle - Enable/disable a recipe
-router.patch('/recipes/:id/toggle', (req, res) => {
-  try {
-    const { enabled } = req.body;
-    
-    if (enabled === undefined) {
-      return res.status(400).json({
-        success: false,
-        error: 'Enabled status is required'
-      });
-    }
+router.patch('/recipes/:id/toggle', asyncHandler(async (req, res) => {
+  const { enabled } = req.body;
+  
+  validateRecipeToggle(enabled);
 
-    const updatedRecipe = recipeStore.toggleRecipeStatus(req.params.id, enabled);
-    
-    if (!updatedRecipe) {
-      return res.status(404).json({
-        success: false,
-        error: 'Recipe not found'
-      });
-    }
-
-    res.json({
-      success: true,
-      message: `Recipe ${enabled ? 'enabled' : 'disabled'} successfully`,
-      data: updatedRecipe
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to toggle recipe status',
-      message: error.message
-    });
+  const updatedRecipe = recipeStore.updateRecipeEnabledStatus(req.params.id, enabled);
+  
+  if (!updatedRecipe) {
+    throw createError.notFound('Recipe');
   }
-});
+
+  successResponse(res, updatedRecipe, { message: `Recipe ${enabled ? 'enabled' : 'disabled'} successfully` });
+}));
 
 // DELETE /api/admin/recipes/:id - Delete a recipe
-router.delete('/recipes/:id', (req, res) => {
-  try {
-    const deleted = recipeStore.deleteRecipe(req.params.id);
-    
-    if (!deleted) {
-      return res.status(404).json({
-        success: false,
-        error: 'Recipe not found'
-      });
-    }
-
-    res.json({
-      success: true,
-      message: 'Recipe deleted successfully'
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to delete recipe',
-      message: error.message
-    });
+router.delete('/recipes/:id', asyncHandler(async (req, res) => {
+  const deleted = recipeStore.deleteRecipe(req.params.id);
+  
+  if (!deleted) {
+    throw createError.notFound('Recipe');
   }
-});
+
+  messageResponse(res, USER_MESSAGES.RECIPE_DELETED);
+}));
 
 // ==========================================
 // VENDING MACHINE ENDPOINTS
 // ==========================================
 
 // GET /api/admin/vending-machines - List all vending machines
-router.get('/vending-machines', (req, res) => {
-  try {
-    const machines = vendingMachineStore.getAllVendingMachines();
-    res.json({
-      success: true,
-      count: machines.length,
-      data: machines
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch vending machines',
-      message: error.message
-    });
-  }
-});
+router.get('/vending-machines', asyncHandler(async (req, res) => {
+  const machines = vendingMachineStore.getAllVendingMachines();
+  listResponse(res, machines);
+}));
 
 // GET /api/admin/vending-machines/:id - Get a single vending machine
-router.get('/vending-machines/:id', (req, res) => {
-  try {
-    const machine = vendingMachineStore.getVendingMachineById(req.params.id);
-    if (!machine) {
-      return res.status(404).json({
-        success: false,
-        error: 'Vending machine not found'
-      });
-    }
-    res.json({
-      success: true,
-      data: machine
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch vending machine',
-      message: error.message
-    });
+router.get('/vending-machines/:id', asyncHandler(async (req, res) => {
+  const machine = vendingMachineStore.getVendingMachineById(req.params.id);
+  if (!machine) {
+    throw createError.notFound('Vending machine');
   }
-});
+  successResponse(res, machine);
+}));
 
 // POST /api/admin/vending-machines - Add a new vending machine
-router.post('/vending-machines', (req, res) => {
-  try {
-    const { name, location } = req.body;
-    
-    if (!name) {
-      return res.status(400).json({
-        success: false,
-        error: 'Vending machine name is required'
-      });
-    }
+router.post('/vending-machines', asyncHandler(async (req, res) => {
+  const { name, location } = req.body;
+  
+  validateVendingMachineCreate(name);
 
-    const newMachine = vendingMachineStore.addVendingMachine({ name, location });
+  const newMachine = vendingMachineStore.createVendingMachine({ name, location });
 
-    res.status(201).json({
-      success: true,
-      message: 'Vending machine created successfully',
-      data: newMachine
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to create vending machine',
-      message: error.message
-    });
-  }
-});
+  createdResponse(res, newMachine, USER_MESSAGES.MACHINE_CREATED);
+}));
 
 // PUT /api/admin/vending-machines/:id - Update a vending machine
-router.put('/vending-machines/:id', (req, res) => {
-  try {
-    const { name, location } = req.body;
-    const updates = {};
-    
-    if (name) updates.name = name;
-    if (location !== undefined) updates.location = location;
+router.put('/vending-machines/:id', asyncHandler(async (req, res) => {
+  const { name, location } = req.body;
+  const updates = {};
+  
+  if (name) updates.name = name;
+  if (location !== undefined) updates.location = location;
 
-    const updatedMachine = vendingMachineStore.updateVendingMachine(req.params.id, updates);
-    
-    if (!updatedMachine) {
-      return res.status(404).json({
-        success: false,
-        error: 'Vending machine not found'
-      });
-    }
-
-    res.json({
-      success: true,
-      message: 'Vending machine updated successfully',
-      data: updatedMachine
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to update vending machine',
-      message: error.message
-    });
+  const updatedMachine = vendingMachineStore.updateVendingMachine(req.params.id, updates);
+  
+  if (!updatedMachine) {
+    throw createError.notFound('Vending machine');
   }
-});
+
+  successResponse(res, updatedMachine, { message: USER_MESSAGES.MACHINE_UPDATED });
+}));
 
 // DELETE /api/admin/vending-machines/:id - Delete a vending machine
-router.delete('/vending-machines/:id', (req, res) => {
-  try {
-    const deleted = vendingMachineStore.deleteVendingMachine(req.params.id);
-    
-    if (!deleted) {
-      return res.status(404).json({
-        success: false,
-        error: 'Vending machine not found'
-      });
-    }
-
-    res.json({
-      success: true,
-      message: 'Vending machine deleted successfully'
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to delete vending machine',
-      message: error.message
-    });
+router.delete('/vending-machines/:id', asyncHandler(async (req, res) => {
+  const deleted = vendingMachineStore.deleteVendingMachine(req.params.id);
+  
+  if (!deleted) {
+    throw createError.notFound('Vending machine');
   }
-});
+
+  messageResponse(res, 'Vending machine deleted successfully');
+}));
 
 module.exports = router;
+
 

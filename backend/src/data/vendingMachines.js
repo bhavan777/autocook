@@ -1,29 +1,11 @@
 const { v4: uuidv4 } = require('uuid');
+const { VENDING_MACHINES } = require('../config/seedData');
+const { MACHINE_STATUS } = require('../config/constants');
+
+// Vending machine data management - handles vending machine records only
 
 // In-memory storage for vending machines
-let vendingMachines = [
-  {
-    id: '1',
-    name: 'Machine A',
-    location: 'Building 1 - Floor 1',
-    status: 'available',
-    createdAt: new Date().toISOString()
-  },
-  {
-    id: '2',
-    name: 'Machine B',
-    location: 'Building 1 - Floor 2',
-    status: 'available',
-    createdAt: new Date().toISOString()
-  },
-  {
-    id: '3',
-    name: 'Machine C',
-    location: 'Building 2 - Lobby',
-    status: 'available',
-    createdAt: new Date().toISOString()
-  }
-];
+let vendingMachines = [...VENDING_MACHINES];
 
 // Get all vending machines
 function getAllVendingMachines() {
@@ -35,13 +17,13 @@ function getVendingMachineById(id) {
   return vendingMachines.find(machine => machine.id === id);
 }
 
-// Add a new vending machine
-function addVendingMachine(machineData) {
+// Create a new vending machine
+function createVendingMachine(machineData) {
   const newMachine = {
     id: uuidv4(),
     name: machineData.name,
     location: machineData.location || '',
-    status: 'available',
+    status: MACHINE_STATUS.AVAILABLE,
     createdAt: new Date().toISOString()
   };
   vendingMachines.push(newMachine);
@@ -69,8 +51,8 @@ function deleteVendingMachine(id) {
   return true;
 }
 
-// Set machine status
-function setMachineStatus(id, status) {
+// Update machine status
+function updateMachineStatus(id, status) {
   const machine = vendingMachines.find(m => m.id === id);
   if (!machine) return null;
   
@@ -80,15 +62,16 @@ function setMachineStatus(id, status) {
 
 // Get available machines
 function getAvailableMachines() {
-  return vendingMachines.filter(m => m.status === 'available');
+  return vendingMachines.filter(m => m.status === MACHINE_STATUS.AVAILABLE);
 }
 
 module.exports = {
   getAllVendingMachines,
   getVendingMachineById,
-  addVendingMachine,
+  createVendingMachine,
   updateVendingMachine,
   deleteVendingMachine,
-  setMachineStatus,
+  updateMachineStatus,
   getAvailableMachines
 };
+
